@@ -2279,7 +2279,7 @@ if __name__ == "__main__":
     print("\n🔄 Operations Tool:")
     print("- ingest_ndgain_data")
 
-    print("\n🌐 Server running at: http://127.0.0.1:8000/mcp\n")
+    print("\n🌐 Server running at: http://0.0.0.0:8000/mcp\n")
 
     # ── Auto-startup ingest check ──────────────────────────────────────────
     # Runs ingest_ndgain_data in a background daemon thread on every boot.
@@ -2314,4 +2314,4 @@ if __name__ == "__main__":
     threading.Thread(target=_startup_ingest, daemon=True, name="startup-ingest").start()
     log.info("Startup ingest thread launched (background)")
 
-    mcp.run(transport="streamable-http")
+    mcp.run(transport="streamable-http", host="0.0.0.0", port=8000)
