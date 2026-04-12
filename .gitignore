@@ -8,3 +8,4 @@ logs/*.log
 Thumbs.db
 server/nd_gain_mcp_server_backup.py
 data/processed/nd_gain_full_long.sqlite
+tests/results/

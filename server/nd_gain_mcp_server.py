@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 import asyncio
 import hashlib
 import io
+import json
+from collections import defaultdict
 import logging
 import re
 import shutil
@@ -13,9 +15,11 @@ import subprocess
 import threading
 import zipfile
 
+
 import httpx
 import pandas as pd
 from mcp.server.fastmcp import FastMCP
+
 
 # ===========================================================
 # PATHS / CONSTANTS
@@ -32,6 +36,7 @@ TABLE_NAME = "nd_gain_long"
 
 CHECKSUM_PATH = RAW_DIR / "nd_gain_latest.sha256"
 LAST_ZIP_PATH = RAW_DIR / "nd_gain_latest.zip"
+DATA_STATUS_PATH = PROCESSED_DIR / "data_status.json"
 
 BUILD_SCRIPT = BASE_DIR / "scripts" / "build_full_nd_gain_dataset.py"
 EXPORT_SCRIPT = BASE_DIR / "scripts" / "export_parquet_to_sqlite.py"
@@ -77,6 +82,37 @@ EXPECTED_SQLITE_COLUMNS = {
     "sector",
     "component",
     "direction",
+}
+
+REGION_MAP: dict[str, list[str]] = {
+    "west_africa": [
+        "BEN", "BFA", "CPV", "CIV", "GMB", "GHA", "GIN", "GNB",
+        "LBR", "MLI", "MRT", "NER", "NGA", "SEN", "SLE", "TGO",
+    ],
+    "east_africa": [
+        "BDI", "COM", "DJI", "ERI", "ETH", "KEN", "MDG", "MUS",
+        "MOZ", "RWA", "SOM", "SSD", "SDN", "TZA", "UGA",
+    ],
+    "south_asia": ["AFG", "BGD", "BTN", "IND", "MDV", "NPL", "PAK", "LKA"],
+    "southeast_asia": [
+        "BRN", "KHM", "TLS", "IDN", "LAO", "MYS", "MMR",
+        "PHL", "SGP", "THA", "VNM",
+    ],
+    "latin_america": [
+        "ARG", "BOL", "BRA", "CHL", "COL", "ECU", "GUY",
+        "PRY", "PER", "SUR", "URY", "VEN",
+    ],
+    "central_america": ["BLZ", "CRI", "SLV", "GTM", "HND", "MEX", "NIC", "PAN"],
+    "middle_east": [
+        "BHR", "IRQ", "IRN", "ISR", "JOR", "KWT", "LBN",
+        "OMN", "PSE", "QAT", "SAU", "SYR", "ARE", "YEM",
+    ],
+    "central_asia": ["KAZ", "KGZ", "TJK", "TKM", "UZB"],
+    "sub_saharan_africa": [
+        "AGO", "CMR", "CAF", "TCD", "COD", "COG", "GAB",
+        "GNQ", "STP", "ZMB", "ZWE", "BWA", "LSO", "NAM",
+        "SWZ", "ZAF", "MWI",
+    ],
 }
 
 # ===========================================================
@@ -329,6 +365,14 @@ def validate_sqlite_schema() -> None:
         raise RuntimeError(
             f"SQLite table '{TABLE_NAME}' is missing expected columns: {sorted(missing)}"
         )
+    get_conn().execute(
+        f"""
+        CREATE INDEX IF NOT EXISTS idx_ndgain_lookup
+        ON {TABLE_NAME} (indicator, year, iso3)
+        """
+    )
+    get_conn().commit()
+    log.info("SQLite index idx_ndgain_lookup verified/created")    
     
 def compute_percentile(rank: int, total: int) -> float | None:
     """
@@ -546,7 +590,7 @@ def get_indicator_value(iso3: str, year: int, indicator: str) -> dict:
             "ok": False,
             "error": {
                 "type": "IndicatorNotSupported",
-                "message": f"Unsupported indicator: {indicator}",
+                "message": f"Unsupported indicator: {indicator}. Call list_indicators to see valid names.",
             },
         }
 
@@ -872,7 +916,7 @@ def top_countries_by_indicator(
 # TOOL 6
 # ===========================================================
 @mcp.tool()
-def get_country_breakdown(iso3: str, year: int, category: str | None = None) -> dict:
+def get_country_breakdown(iso3: str, year: int, category: str = "index") -> dict:
     """
     Return all available indicators for one country in one year,
     optionally filtered by category.
@@ -1837,6 +1881,16 @@ async def ingest_ndgain_data(force_refresh: bool = False, dry_run: bool = False)
         result["sqlite_rows"] = sqlite_rows
         result["status_detail"] = "ingestion_complete"
 
+        status_payload = {
+            "last_ingest_utc": datetime.now(timezone.utc).isoformat(),
+            "zip_sha256": new_hash,
+            "parquet_rows": parquet_rows,
+            "sqlite_rows": sqlite_rows,
+            "zip_filename": zip_filename,
+        }
+        DATA_STATUS_PATH.write_text(json.dumps(status_payload, indent=2))
+        log.info("ingest | data_status.json updated")
+
         return result
 
     except Exception as exc:
@@ -2213,6 +2267,514 @@ def compare_country_explanations(
 
 
 # ===========================================================
+# TOOL 19 — list_indicators
+# ===========================================================
+@mcp.tool()
+def list_indicators(dimension: str | None = None, sector: str | None = None) -> dict:
+    """
+    Return all valid indicator names available in the dataset.
+    Use this BEFORE calling any tool that accepts an indicator parameter
+    to look up the exact name and avoid silent failures.
+
+    Parameters:
+    - dimension: optional filter e.g. 'vulnerability' or 'readiness'
+    - sector: optional filter e.g. 'food', 'health', 'governance'
+    """
+    params: list = []
+
+    query = f"""
+        SELECT DISTINCT indicator, category, dimension, sector, direction
+        FROM {TABLE_NAME}
+        WHERE indicator IS NOT NULL
+    """
+
+    if dimension:
+        query += " AND dimension = ?"
+        params.append(dimension.strip().lower())
+
+    if sector:
+        query += " AND sector = ?"
+        params.append(sector.strip().lower())
+
+    query += " ORDER BY dimension, sector, indicator"
+
+    rows = run_sql(query, tuple(params))
+
+    results = [
+        {
+            "indicator": row["indicator"],
+            "category": row["category"],
+            "dimension": row["dimension"],
+            "sector": row["sector"],
+            "direction": row["direction"],
+        }
+        for row in rows
+    ]
+
+    grouped: dict = {}
+    for r in results:
+        dim = r["dimension"] or "other"
+        grouped.setdefault(dim, []).append(r)
+
+    return {
+        "ok": True,
+        "data": {
+            "total": len(results),
+            "filters": {
+                "dimension": dimension,
+                "sector": sector,
+            },
+            "grouped_by_dimension": grouped,
+            "flat_list": [r["indicator"] for r in results],
+        },
+    }
+
+
+# ===========================================================
+# TOOL 20 — get_regional_summary
+# ===========================================================
+@mcp.tool()
+def get_regional_summary(region: str, year: int, indicator: str = "vulnerability") -> dict:
+    """
+    Return aggregated climate statistics (mean, min, max, worst/best country)
+    for a named region or a custom comma-separated list of ISO3 codes.
+
+    Available regions: west_africa, east_africa, south_asia, southeast_asia,
+    latin_america, central_america, middle_east, central_asia, sub_saharan_africa.
+    Or pass custom ISO3 codes: e.g. 'IND,BGD,PAK,LKA'
+
+    Parameters:
+    - region: region name or comma-separated ISO3 list
+    - year: year to query (1995-2023)
+    - indicator: indicator to aggregate (default: 'vulnerability')
+    """
+    year_error = validate_year(year)
+    if year_error:
+        return year_error
+
+    indicator = indicator.strip().lower()
+    supported = get_supported_indicators()
+    if indicator not in supported:
+        return {
+            "ok": False,
+            "error": {
+                "type": "IndicatorNotSupported",
+                "message": f"Unsupported indicator: '{indicator}'. Call list_indicators to see valid names.",
+            },
+        }
+
+    region_key = region.strip().lower().replace(" ", "_").replace("-", "_")
+
+    if region_key in REGION_MAP:
+        iso3_list = REGION_MAP[region_key]
+        region_name = region_key.replace("_", " ").title()
+    elif "," in region:
+        iso3_list = [c.strip().upper() for c in region.split(",") if c.strip()]
+        region_name = "Custom region"
+    else:
+        return {
+            "ok": False,
+            "error": {
+                "type": "RegionNotFound",
+                "message": f"Unknown region: '{region}'. Available: {list(REGION_MAP.keys())}",
+            },
+        }
+
+    if not iso3_list:
+        return {
+            "ok": False,
+            "error": {
+                "type": "EmptyRegion",
+                "message": "Region has no countries.",
+            },
+        }
+
+    placeholders = ",".join("?" * len(iso3_list))
+    rows = run_sql(
+        f"""
+        SELECT iso3, country, value, direction
+        FROM {TABLE_NAME}
+        WHERE indicator = ?
+          AND year = ?
+          AND iso3 IN ({placeholders})
+          AND is_missing = 0
+          AND value IS NOT NULL
+        ORDER BY value DESC
+        """,
+        tuple([indicator, year] + iso3_list),
+    )
+
+    if not rows:
+        return {
+            "ok": True,
+            "data": {
+                "region": region_name,
+                "year": year,
+                "indicator": indicator,
+                "country_count": 0,
+                "message": "No data found.",
+            },
+        }
+
+    values = [float(r["value"]) for r in rows]
+    direction = rows[0]["direction"] if rows else None
+    higher_is_worse = direction == "lower_is_better"
+
+    worst_row = rows[0] if higher_is_worse else rows[-1]
+    best_row = rows[-1] if higher_is_worse else rows[0]
+
+    return {
+        "ok": True,
+        "data": {
+            "region": region_name,
+            "year": year,
+            "indicator": indicator,
+            "direction": direction,
+            "country_count": len(values),
+            "mean": round(sum(values) / len(values), 4),
+            "min": round(min(values), 4),
+            "max": round(max(values), 4),
+            "worst_country": {
+                "iso3": worst_row["iso3"],
+                "country": worst_row["country"],
+                "value": float(worst_row["value"]),
+            },
+            "best_country": {
+                "iso3": best_row["iso3"],
+                "country": best_row["country"],
+                "value": float(best_row["value"]),
+            },
+            "all_countries": [
+                {
+                    "iso3": r["iso3"],
+                    "country": r["country"],
+                    "value": float(r["value"]),
+                }
+                for r in rows
+            ],
+        },
+    }
+
+
+# ===========================================================
+# TOOL 21 — find_peer_countries
+# ===========================================================
+@mcp.tool()
+def find_peer_countries(iso3: str, year: int, top_n: int = 5) -> dict:
+    """
+    Find the N countries most similar to a given country based on Euclidean
+    distance across all 9 sector scores. Use before compare_country_explanations
+    to find meaningful peers without guessing.
+
+    Parameters:
+    - iso3: target country ISO3 code
+    - year: year to compare (1995-2023)
+    - top_n: number of peer countries to return (default 5, max 20)
+    """
+    iso3 = iso3.strip().upper()
+
+    year_error = validate_year(year)
+    if year_error:
+        return year_error
+
+    if top_n <= 0 or top_n > 20:
+        return {
+            "ok": False,
+            "error": {
+                "type": "InvalidTopN",
+                "message": "top_n must be between 1 and 20",
+            },
+        }
+
+    target_country = iso3_to_country(iso3)
+    if not target_country:
+        return {
+            "ok": False,
+            "error": {
+                "type": "CountryNotFound",
+                "message": f"No country found for ISO3 code: {iso3}",
+            },
+        }
+
+    sectors = [
+        "food",
+        "water",
+        "health",
+        "ecosystems",
+        "human_habitat",
+        "infrastructure",
+        "economic",
+        "governance",
+        "social",
+    ]
+
+    rows = run_sql(
+        f"""
+        SELECT iso3, country, sector, value
+        FROM {TABLE_NAME}
+        WHERE year = ?
+          AND sector IN ({','.join('?' * len(sectors))})
+          AND category = 'sector'
+          AND is_missing = 0
+          AND value IS NOT NULL
+        ORDER BY iso3, sector
+        """,
+        tuple([year] + sectors),
+    )
+
+    if not rows:
+        return {
+            "ok": False,
+            "error": {
+                "type": "NoData",
+                "message": f"No sector data found for year {year}",
+            },
+        }
+
+    country_vectors: dict[str, dict[str, float]] = {}
+    country_names: dict[str, str] = {}
+
+    for row in rows:
+        c = row["iso3"]
+        country_vectors.setdefault(c, {})
+        country_vectors[c][row["sector"]] = float(row["value"])
+        country_names[c] = row["country"]
+
+    if iso3 not in country_vectors:
+        return {
+            "ok": False,
+            "error": {
+                "type": "NoData",
+                "message": f"No sector data for {iso3} in {year}",
+            },
+        }
+
+    target_vec = country_vectors[iso3]
+    target_sectors = set(target_vec.keys())
+
+    distances = []
+    for other_iso3, other_vec in country_vectors.items():
+        if other_iso3 == iso3:
+            continue
+
+        common = target_sectors & set(other_vec.keys())
+        if len(common) < 3:
+            continue
+
+        dist = sum((target_vec[s] - other_vec[s]) ** 2 for s in common) ** 0.5
+
+        distances.append(
+            {
+                "iso3": other_iso3,
+                "country": country_names.get(other_iso3, other_iso3),
+                "distance": round(dist, 4),
+                "sectors_compared": len(common),
+            }
+        )
+
+    distances.sort(key=lambda x: x["distance"])
+
+    return {
+        "ok": True,
+        "data": {
+            "iso3": iso3,
+            "country": target_country,
+            "year": year,
+            "peers": distances[:top_n],
+            "note": "Lower distance = more similar climate profile. Use compare_country_explanations on these pairs for deeper analysis.",
+        },
+    }
+
+# ===========================================================
+# TOOL 22 — batch_country_profiles
+# ===========================================================
+@mcp.tool()
+def batch_country_profiles(iso3_list: list[str], year: int) -> dict:
+    """
+    Return a compact climate profile (vulnerability, readiness, gain + weakest sectors)
+    for multiple countries in a single call. Collapses many separate tool calls into one.
+
+    Parameters:
+    - iso3_list: list of ISO3 codes, up to 20
+    - year: year to query (1995-2023)
+    """
+    if not iso3_list:
+        return {
+            "ok": False,
+            "error": {
+                "type": "EmptyInput",
+                "message": "iso3_list cannot be empty",
+            },
+        }
+
+    if len(iso3_list) > 20:
+        return {
+            "ok": False,
+            "error": {
+                "type": "TooManyCountries",
+                "message": "Maximum 20 countries per batch call",
+            },
+        }
+
+    year_error = validate_year(year)
+    if year_error:
+        return year_error
+
+    iso3_list = [c.strip().upper() for c in iso3_list]
+    placeholders = ",".join("?" * len(iso3_list))
+
+    index_rows = run_sql(
+        f"""
+        SELECT iso3, country, indicator, value, direction
+        FROM {TABLE_NAME}
+        WHERE year = ?
+          AND iso3 IN ({placeholders})
+          AND category = 'index'
+          AND is_missing = 0
+          AND value IS NOT NULL
+        ORDER BY iso3, indicator
+        """,
+        tuple([year] + iso3_list),
+    )
+
+    sector_rows = run_sql(
+        f"""
+        SELECT iso3, sector, dimension, value, direction
+        FROM {TABLE_NAME}
+        WHERE year = ?
+          AND iso3 IN ({placeholders})
+          AND category = 'sector'
+          AND is_missing = 0
+          AND value IS NOT NULL
+        ORDER BY iso3, dimension, sector
+        """,
+        tuple([year] + iso3_list),
+    )
+
+    index_scores: dict[str, dict] = {}
+    for row in index_rows:
+        c = row["iso3"]
+        index_scores.setdefault(c, {"country": row["country"]})
+        index_scores[c][row["indicator"]] = {
+            "value": float(row["value"]),
+            "direction": row["direction"],
+        }
+
+    sector_scores: dict[str, dict] = defaultdict(lambda: defaultdict(list))
+    for row in sector_rows:
+        badness = compute_badness(float(row["value"]), row["direction"])
+        sector_scores[row["iso3"]][row["dimension"]].append(
+            {
+                "sector": row["sector"],
+                "value": float(row["value"]),
+                "badness": badness,
+            }
+        )
+
+    profiles = []
+    not_found = []
+
+    for iso3 in iso3_list:
+        if iso3 not in index_scores:
+            not_found.append(iso3)
+            continue
+
+        idx = index_scores[iso3]
+        vuln_sectors = sorted(
+            sector_scores[iso3].get("vulnerability", []),
+            key=lambda x: (x["badness"] or 0),
+            reverse=True,
+        )
+        ready_sectors = sorted(
+            sector_scores[iso3].get("readiness", []),
+            key=lambda x: (x["badness"] or 0),
+            reverse=True,
+        )
+
+        profiles.append(
+            {
+                "iso3": iso3,
+                "country": idx.get("country", iso3),
+                "year": year,
+                "scores": {
+                    "vulnerability": idx.get("vulnerability", {}).get("value"),
+                    "readiness": idx.get("readiness", {}).get("value"),
+                    "gain": idx.get("gain", {}).get("value"),
+                },
+                "weakest_vulnerability_sector": vuln_sectors[0]["sector"] if vuln_sectors else None,
+                "weakest_readiness_sector": ready_sectors[0]["sector"] if ready_sectors else None,
+            }
+        )
+
+    return {
+        "ok": True,
+        "data": {
+            "year": year,
+            "requested": len(iso3_list),
+            "found": len(profiles),
+            "not_found": not_found,
+            "profiles": profiles,
+        },
+    }
+
+# ===========================================================
+# TOOL 23 — get_data_status
+# ===========================================================
+@mcp.tool()
+def get_data_status() -> dict:
+    """
+    Return the status of the ND-GAIN dataset currently loaded on the server.
+    Shows last ingest time, row counts, year range, and checksum.
+    Useful for verifying data freshness without triggering a new ingest.
+    """
+    status: dict = {
+        "sqlite_exists": SQLITE_PATH.exists(),
+        "parquet_exists": DATA_PATH.exists(),
+        "checksum_exists": CHECKSUM_PATH.exists(),
+    }
+
+    if CHECKSUM_PATH.exists():
+        status["last_zip_sha256"] = CHECKSUM_PATH.read_text().strip()
+
+    if DATA_STATUS_PATH.exists():
+        try:
+            saved = json.loads(DATA_STATUS_PATH.read_text())
+            status["last_ingest_utc"] = saved.get("last_ingest_utc")
+            status["parquet_rows"] = saved.get("parquet_rows")
+            status["sqlite_rows"] = saved.get("sqlite_rows")
+            status["zip_filename"] = saved.get("zip_filename")
+        except Exception:
+            status["status_file_error"] = "Could not read data_status.json"
+    else:
+        status["last_ingest_utc"] = None
+        status["note"] = "No status file yet. Run ingest_ndgain_data once to create it."
+
+    if SQLITE_PATH.exists():
+        try:
+            row = run_sql_one(f"SELECT COUNT(*) AS cnt FROM {TABLE_NAME}")
+            status["live_sqlite_rows"] = row["cnt"] if row else None
+        except Exception:
+            status["live_sqlite_rows"] = None
+
+    if SQLITE_PATH.exists():
+        try:
+            row = run_sql_one(
+                f"SELECT MIN(year) AS min_year, MAX(year) AS max_year FROM {TABLE_NAME}"
+            )
+            if row:
+                status["year_range"] = {
+                    "min": row["min_year"],
+                    "max": row["max_year"],
+                }
+        except Exception:
+            pass
+
+    return {
+        "ok": True,
+        "data": status,
+    }
+
+# ===========================================================
 # STARTUP
 # ===========================================================
 if __name__ == "__main__":
@@ -2230,7 +2792,8 @@ if __name__ == "__main__":
             try:
                 proc = subprocess.run(
                     ["python", str(EXPORT_SCRIPT)],
-                    capture_output=True, text=True,
+                    capture_output=True,
+                    text=True,
                     cwd=str(BASE_DIR),
                 )
                 if proc.returncode == 0:
@@ -2261,23 +2824,29 @@ if __name__ == "__main__":
     print("- compare_countries_indicator")
     print("- top_countries_by_indicator")
     print("- get_country_breakdown")
+    print("- get_indicator_rank")
+    print("- list_indicators")
 
     print("\n📈 Analytical Tools:")
     print("- get_most_vulnerable_countries")
     print("- get_high_risk_countries")
     print("- get_top_improvers_by_indicator")
     print("- get_worsening_countries_by_indicator")
-    print("- get_indicator_rank")
+    print("- get_regional_summary")
+    print("- find_peer_countries")
+    print("- batch_country_profiles")
 
     print("\n🧠 Intelligence Tools:")
     print("- get_country_driver_profile")
     print("- get_sector_deep_dive")
     print("- explain_country_risk")
     print("- get_vulnerability_drivers")
+    print("- get_readiness_drivers")
     print("- compare_country_explanations")
 
-    print("\n🔄 Operations Tool:")
+    print("\n🔄 Operations Tools:")
     print("- ingest_ndgain_data")
+    print("- get_data_status")
 
     print("\n🌐 Server running at: http://127.0.0.1:8000/mcp\n")
 

@@ -1,0 +1,142 @@
+[
+  {
+    "test_id": "F_001",
+    "query": "What is India’s vulnerability score in 2023?",
+    "expected_tool": "get_indicator_value",
+    "query_type": "retrieval",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_002",
+    "query": "What is Pakistan’s readiness score in 2023?",
+    "expected_tool": "get_indicator_value",
+    "query_type": "retrieval",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_003",
+    "query": "What is India’s global rank in vulnerability in 2023?",
+    "expected_tool": "get_indicator_rank",
+    "query_type": "rank",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_004",
+    "query": "How has India’s vulnerability changed from 2010 to 2023?",
+    "expected_tool": "get_indicator_timeseries",
+    "query_type": "trend",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_005",
+    "query": "How has Pakistan’s readiness changed from 2010 to 2023?",
+    "expected_tool": "get_indicator_timeseries",
+    "query_type": "trend",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_006",
+    "query": "Compare India and Bangladesh on vulnerability in 2023.",
+    "expected_tool": "compare_countries_indicator",
+    "query_type": "comparison",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_007",
+    "query": "Why is Bangladesh more vulnerable than India in 2023?",
+    "expected_tool": "compare_country_explanations",
+    "query_type": "comparison_explanation",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_008",
+    "query": "Show the top 10 countries by readiness in 2023.",
+    "expected_tool": "top_countries_by_indicator",
+    "query_type": "ranking",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_009",
+    "query": "Show me the 10 countries with the weakest readiness in 2023.",
+    "expected_tool": "top_countries_by_indicator",
+    "query_type": "ranking",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_010",
+    "query": "Give me Pakistan’s overall ND-GAIN snapshot for 2023.",
+    "expected_tool": "get_country_breakdown",
+    "query_type": "breakdown",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_011",
+    "query": "Which countries were the most vulnerable in 2023?",
+    "expected_tool": "get_most_vulnerable_countries",
+    "query_type": "analytics",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_012",
+    "query": "Which countries in 2023 were both highly climate-vulnerable and not very ready?",
+    "expected_tool": "get_high_risk_countries",
+    "query_type": "analytics",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_013",
+    "query": "Which countries improved the most on readiness from 2010 to 2023?",
+    "expected_tool": "get_top_improvers_by_indicator",
+    "query_type": "change_ranking",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_014",
+    "query": "Which countries worsened the most on readiness from 2010 to 2023?",
+    "expected_tool": "get_worsening_countries_by_indicator",
+    "query_type": "change_ranking",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_015",
+    "query": "What are the main drivers of India’s climate vulnerability in 2023?",
+    "expected_tool": "get_vulnerability_drivers",
+    "query_type": "intelligence",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_016",
+    "query": "Which sectors are driving climate risk in India in 2023?",
+    "expected_tool": "get_vulnerability_drivers",
+    "query_type": "intelligence",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_017",
+    "query": "Do a deep dive on India’s health vulnerability in 2023.",
+    "expected_tool": "get_sector_deep_dive",
+    "query_type": "intelligence",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_018",
+    "query": "Explain India’s climate risk in 2023.",
+    "expected_tool": "explain_country_risk",
+    "query_type": "intelligence",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_019",
+    "query": "What is limiting Pakistan’s readiness in 2023?",
+    "expected_tool": "get_readiness_drivers",
+    "query_type": "intelligence",
+    "case_type": "final_mixed_validation"
+  },
+  {
+    "test_id": "F_020",
+    "query": "Why is Pakistan not very ready for climate impacts in 2023?",
+    "expected_tool": "get_readiness_drivers",
+    "query_type": "intelligence",
+    "case_type": "final_mixed_validation"
+  }
+]
