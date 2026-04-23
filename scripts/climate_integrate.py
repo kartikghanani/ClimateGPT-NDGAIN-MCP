@@ -14,8 +14,8 @@ from mcp.client.sse import sse_client
 
 print("### FINAL CLIMATE INTEGRATION SCRIPT LOADED ###")
 
-MCP_SERVER_URL = "http://10.192.127.135:8000/sse"
-CLIMATEGPT_URL = "https://erasmus.ai/models/climategpt_8b_test/v1"
+MCP_SERVER_URL = "http://127.0.0.1:8000/sse"
+CLIMATEGPT_URL = "https://erasmus.ai/models/climategpt_8b_latest/v1"
 CLIMATEGPT_AUTH = ("ai", "4climate")
 MODEL = "/cache/climategpt_8b_latest"
 REQUEST_TIMEOUT = 90
@@ -76,6 +76,19 @@ VALID_SECTOR_NAMES = {
     "social",
 }
 
+REGION_DISPLAY_TO_KEY = {
+    "west africa": "west_africa",
+    "east africa": "east_africa",
+    "south asia": "south_asia",
+    "southeast asia": "southeast_asia",
+    "latin america": "latin_america",
+    "central america": "central_america",
+    "middle east": "middle_east",
+    "central asia": "central_asia",
+    "sub-saharan africa": "sub_saharan_africa",
+    "sub saharan africa": "sub_saharan_africa",
+}
+
 
 def normalize_quotes(text: str) -> str:
     return (
@@ -92,6 +105,23 @@ def try_parse_json(text: str) -> dict:
         return json.loads(text)
     except Exception:
         return {}
+    
+def extract_fallback_tool_call_from_content(message: dict) -> tuple[str, dict] | None:
+    content = message.get("content")
+    if not isinstance(content, str):
+        return None
+
+    parsed = try_parse_json(content)
+    if not isinstance(parsed, dict):
+        return None
+
+    name = parsed.get("name")
+    arguments = parsed.get("arguments")
+
+    if not isinstance(name, str) or not isinstance(arguments, dict):
+        return None
+
+    return name, arguments    
 
 
 def clean_text(text: str | None) -> str:
@@ -169,6 +199,48 @@ def normalize_iso3_code(value: str) -> str:
     }
 
     return manual_map.get(code, code)
+def normalize_iso3_list(values: list[str]) -> list[str]:
+    manual_list_map = {
+        "NP": "NPL",
+        "MVR": "MDV",
+        "CHD": "TCD",
+        "SL": "LKA",
+        "BH": "BTN",
+    }
+
+    normalized = []
+    for value in values:
+        code = clean_text(str(value)).upper()
+        code = manual_list_map.get(code, code)
+        code = normalize_iso3_code(code)
+        normalized.append(code)
+
+    return normalized
+
+MIN_YEAR = 1995
+MAX_YEAR = 2023
+
+
+def extract_years_from_query(text: str) -> list[int]:
+    return [int(y) for y in re.findall(r"\b(?:19|20)\d{2}\b", text)]
+
+
+def validate_query_years(user_query: str) -> str | None:
+    years = extract_years_from_query(user_query)
+    if not years:
+        return None
+
+    invalid_years = [y for y in years if y < MIN_YEAR or y > MAX_YEAR]
+    if not invalid_years:
+        return None
+
+    if len(invalid_years) == 1:
+        return f"Year must be between {MIN_YEAR} and {MAX_YEAR}. I found {invalid_years[0]}."
+
+    return (
+        f"All years must be between {MIN_YEAR} and {MAX_YEAR}. "
+        f"I found invalid years: {', '.join(str(y) for y in invalid_years)}."
+    )
 
 
 def format_indicator_label(indicator: str) -> str:
@@ -360,22 +432,30 @@ def call_climategpt(messages: list, tools: list | None = None) -> dict:
         except requests.exceptions.HTTPError as e:
             last_error = e
             status_code = e.response.status_code if e.response is not None else None
+            response_text = e.response.text if e.response is not None else ""
+
+            print(f"[WARN] HTTP error: status={status_code}")
+            if response_text:
+              print(f"[WARN] Response body: {response_text[:1000]}")
 
             if status_code == 503 and attempt < 2:
-                wait_seconds = 2 * (attempt + 1)
-                print(f"[WARN] ClimateGPT returned 503. Retrying in {wait_seconds}s...")
-                time.sleep(wait_seconds)
-                continue
+             wait_seconds = 2 * (attempt + 1)
+             print(f"[WARN] ClimateGPT returned 503. Retrying in {wait_seconds}s...")
+             time.sleep(wait_seconds)
+             continue
 
             raise
 
         except requests.exceptions.RequestException as e:
             last_error = e
+            print(f"[WARN] Request failed: {repr(e)}")
+
             if attempt < 2:
                 wait_seconds = 2 * (attempt + 1)
-                print(f"[WARN] Request failed. Retrying in {wait_seconds}s...")
+                print(f"[WARN] Retrying in {wait_seconds}s...")
                 time.sleep(wait_seconds)
                 continue
+
             raise
 
     raise last_error
@@ -384,6 +464,7 @@ def call_climategpt(messages: list, tools: list | None = None) -> dict:
 def extract_tool_result_text(tool_result) -> str:
     if not getattr(tool_result, "content", None):
         return json.dumps({})
+
 
     parts = []
     for item in tool_result.content:
@@ -399,6 +480,46 @@ def _extract_row_list(data: dict, candidate_keys: list[str]) -> list[dict]:
         if isinstance(value, list):
             return [row for row in value if isinstance(row, dict)]
     return []
+
+def compress_tool_result_for_model(tool_name: str, result_text: str) -> str:
+    if len(result_text) <= 6000:
+        return result_text
+
+    parsed = try_parse_json(result_text)
+    if not isinstance(parsed, dict):
+        return result_text[:6000] + "\n... [truncated]"
+
+    if tool_name == "batch_country_profiles":
+        data = parsed.get("data", {})
+        profiles = data.get("profiles", [])
+        compact_profiles = []
+
+        for row in profiles:
+            if not isinstance(row, dict):
+                continue
+            compact_profiles.append({
+                "iso3": row.get("iso3"),
+                "country": row.get("country"),
+                "year": row.get("year"),
+                "scores": row.get("scores"),
+                "weakest_vulnerability_sector": row.get("weakest_vulnerability_sector"),
+                "weakest_readiness_sector": row.get("weakest_readiness_sector"),
+            })
+
+        compact = {
+            "ok": parsed.get("ok"),
+            "data": {
+                "year": data.get("year"),
+                "requested": data.get("requested"),
+                "found": data.get("found"),
+                "not_found": data.get("not_found"),
+                "profiles_compact": compact_profiles,
+                "profiles_total_count": len(compact_profiles),
+            },
+        }
+        return json.dumps(compact, ensure_ascii=False)
+
+    return result_text[:6000] + "\n... [truncated]"
 
 
 def summarize_indicator_value_from_json(tool_json: dict) -> str | None:
@@ -745,6 +866,31 @@ def summarize_two_country_metric_comparison(tool_json: dict, mode: str, year: in
 
     return f"Comparison completed for {mode} in {year}."
 
+def summarize_multi_country_metric_comparison(tool_json: dict, indicator: str, year: int) -> str:
+    results = tool_json.get("data", {}).get("results", [])
+    valid = [r for r in results if isinstance(r, dict) and r.get("value") is not None]
+
+    if len(valid) < 2:
+        return f"Could not compare the countries on {indicator} in {year} because valid data was not available."
+
+    ranked = sorted(valid, key=lambda r: float(r["value"]), reverse=True)
+
+    parts = []
+    for row in ranked:
+        country = clean_text(row.get("country"))
+        value = row.get("value")
+        if country and value is not None:
+            parts.append(f"{country} ({format_number(value)})")
+
+    if not parts:
+        return f"Could not compare the countries on {indicator} in {year} because valid data was not available."
+
+    return (
+        f"In {year}, the comparison for {format_indicator_label(indicator)} was: "
+        + "; ".join(parts)
+        + f". {get_indicator_meaning(indicator)}"
+    )
+
 
 def summarize_two_country_why_comparison(
     tool_json: dict,
@@ -1058,6 +1204,136 @@ def summarize_worsening_from_json(tool_json: dict, indicator: str, start_year: i
         f"{', '.join(parts)}."
     )
 
+def summarize_batch_country_profiles_from_json(tool_json: dict) -> str | None:
+    if not tool_json.get("ok"):
+        error = tool_json.get("error", {})
+        message = clean_text(error.get("message"))
+        return message or "The batch country profile request could not be completed."
+
+    data = tool_json.get("data", {})
+    profiles = data.get("profiles", [])
+    if not isinstance(profiles, list):
+        profiles = []
+
+    if not profiles:
+        requested = data.get("requested")
+        found = data.get("found")
+        not_found = data.get("not_found", [])
+        not_found_text = ""
+        if isinstance(not_found, list) and not_found:
+            not_found_text = f" Not found: {', '.join(str(x) for x in not_found)}."
+        return (
+            f"No country profiles were returned."
+            + (f" Requested={requested}, found={found}." if requested is not None and found is not None else "")
+            + not_found_text
+        ).strip()
+
+    lines = []
+    for row in profiles:
+        if not isinstance(row, dict):
+            continue
+
+        country = clean_text(row.get("country")) or clean_text(row.get("iso3")) or "Unknown"
+        scores = row.get("scores", {}) if isinstance(row.get("scores"), dict) else {}
+
+        vulnerability = scores.get("vulnerability")
+        readiness = scores.get("readiness")
+        gain = scores.get("gain")
+
+        weakest_v = row.get("weakest_vulnerability_sector")
+        weakest_r = row.get("weakest_readiness_sector")
+
+        weakest_v_text = (
+            normalize_sector_name(str(weakest_v)).title()
+            if clean_text(weakest_v)
+            else "Not available"
+        )
+        weakest_r_text = (
+            normalize_sector_name(str(weakest_r)).title()
+            if clean_text(weakest_r)
+            else "Not available"
+        )
+
+        lines.append(
+            "\n".join([
+                f"**{country}**",
+                f"- Vulnerability: {format_number(vulnerability, 3) if vulnerability is not None else 'Not available'}",
+                f"- Readiness: {format_number(readiness, 3) if readiness is not None else 'Not available'}",
+                f"- Gain: {format_number(gain, 1) if gain is not None else 'Not available'}",
+                f"- Weakest Vulnerability Sector: {weakest_v_text}",
+                f"- Weakest Readiness Sector: {weakest_r_text}",
+            ])
+        )
+
+    requested = data.get("requested")
+    found = data.get("found")
+    not_found = data.get("not_found", [])
+    header = "Here is the compact profile set returned by the tool:"
+
+    summary_bits = []
+    if requested is not None and found is not None:
+        summary_bits.append(f"requested={requested}")
+        summary_bits.append(f"found={found}")
+    if isinstance(not_found, list) and not_found:
+        summary_bits.append(f"not_found={', '.join(str(x) for x in not_found)}")
+
+    if summary_bits:
+        header += " (" + "; ".join(summary_bits) + ")"
+
+    return header + "\n\n" + "\n\n".join(lines)
+
+def summarize_get_data_status_from_json(tool_json: dict) -> str | None:
+    if not tool_json.get("ok"):
+        error = tool_json.get("error", {})
+        return clean_text(error.get("message")) or "Could not retrieve data status."
+
+    data = tool_json.get("data", {})
+    if not isinstance(data, dict):
+        return "Could not retrieve data status."
+
+    lines = []
+
+    sqlite_exists = data.get("sqlite_exists")
+    parquet_exists = data.get("parquet_exists")
+    checksum_exists = data.get("checksum_exists")
+    live_sqlite_rows = data.get("live_sqlite_rows")
+    year_range = data.get("year_range", {}) if isinstance(data.get("year_range"), dict) else {}
+    last_ingest_utc = data.get("last_ingest_utc")
+    zip_filename = data.get("zip_filename")
+    checksum = data.get("last_zip_sha256")
+    note = clean_text(data.get("note"))
+
+    lines.append("Current ND-GAIN server data status:")
+
+    if sqlite_exists is not None:
+        lines.append(f"- SQLite available: {'Yes' if sqlite_exists else 'No'}")
+    if parquet_exists is not None:
+        lines.append(f"- Parquet available: {'Yes' if parquet_exists else 'No'}")
+    if checksum_exists is not None:
+        lines.append(f"- Checksum file available: {'Yes' if checksum_exists else 'No'}")
+
+    if live_sqlite_rows is not None:
+        lines.append(f"- Live SQLite rows: {live_sqlite_rows}")
+
+    if year_range.get("min") is not None and year_range.get("max") is not None:
+        lines.append(f"- Year range: {year_range['min']} to {year_range['max']}")
+
+    if last_ingest_utc:
+        lines.append(f"- Last ingest UTC: {last_ingest_utc}")
+    else:
+        lines.append("- Last ingest UTC: not available")
+
+    if zip_filename:
+        lines.append(f"- Latest recorded zip file: {zip_filename}")
+
+    if checksum:
+        lines.append(f"- Latest recorded checksum: {checksum}")
+
+    if note:
+        lines.append(f"- Note: {note}")
+
+    return "\n".join(lines)
+
 
 def build_end_user_answer_override(tool_history: list[dict], model_final_answer: str | None) -> str | None:
     if not tool_history:
@@ -1105,7 +1381,11 @@ def build_end_user_answer_override(tool_history: list[dict], model_final_answer:
     if tool_name == "compare_countries_indicator":
         mode = args.get("indicator")
         year = args.get("year")
+        results = parsed_json.get("data", {}).get("results", [])
+
         if mode and year is not None:
+            if isinstance(results, list) and len(results) >= 3:
+                return summarize_multi_country_metric_comparison(parsed_json, mode, year)
             return summarize_two_country_metric_comparison(parsed_json, mode, year)
 
     if tool_name == "top_countries_by_indicator":
@@ -1152,6 +1432,12 @@ def build_end_user_answer_override(tool_history: list[dict], model_final_answer:
             int(args.get("end_year", 0)),
             int(args.get("top_n", 5)),
         ) or model_final_answer
+    
+    if tool_name == "batch_country_profiles":
+        return summarize_batch_country_profiles_from_json(parsed_json) or model_final_answer
+
+    if tool_name == "get_data_status":
+        return summarize_get_data_status_from_json(parsed_json) or model_final_answer
 
     return model_final_answer
 
@@ -1285,6 +1571,59 @@ def parse_two_country_comparison_query(user_query: str) -> dict | None:
         "comparison_kind": "why" if is_why else "metric",
     }
 
+def parse_multi_country_comparison_query(user_query: str) -> dict | None:
+    q = normalize_quotes(user_query)
+    q_lower = q.lower()
+
+    comparison_signal = any(
+        phrase in q_lower
+        for phrase in ["compare", "compared to", "versus", "vs", "across"]
+    )
+    if not comparison_signal:
+        return None
+
+    year_match = re.search(r"\b(?:19|20)\d{2}\b", q)
+    if not year_match:
+        return None
+    year = int(year_match.group(0))
+
+    indicator = None
+    if "vulnerability" in q_lower or "vulnerable" in q_lower:
+        indicator = "vulnerability"
+    elif "readiness" in q_lower or "ready" in q_lower:
+        indicator = "readiness"
+    elif "gain" in q_lower or "nd-gain" in q_lower:
+        indicator = "gain"
+
+    if not indicator:
+        return None
+
+    temp = q
+    temp = re.sub(r"\bcompare\b", "", temp, flags=re.IGNORECASE)
+    temp = re.sub(r"\bcompared to\b", ",", temp, flags=re.IGNORECASE)
+    temp = re.sub(r"\bversus\b|\bvs\.?\b|\bacross\b", ",", temp, flags=re.IGNORECASE)
+    temp = re.sub(r"\band\b", ",", temp, flags=re.IGNORECASE)
+
+    temp = re.sub(r"\b(?:19|20)\d{2}\b", "", temp)
+    temp = re.sub(
+        r"\b(vulnerability|readiness|gain|nd-gain|score|scores|country|countries|in)\b",
+        "",
+        temp,
+        flags=re.IGNORECASE,
+    )
+
+    candidates = [clean_text(x.strip(" ,.?")) for x in temp.split(",") if clean_text(x.strip(" ,.?"))]
+    candidates = list(dict.fromkeys(candidates))
+
+    if len(candidates) < 3:
+        return None
+
+    return {
+        "countries": candidates,
+        "year": year,
+        "indicator": indicator,
+    }
+
 
 def parse_phase1_top_countries_query(user_query: str) -> dict | None:
     q = normalize_quotes(user_query)
@@ -1348,6 +1687,14 @@ def parse_phase1_top_countries_query(user_query: str) -> dict | None:
 def parse_phase1_country_breakdown_query(user_query: str) -> dict | None:
     q = normalize_quotes(user_query)
     q_lower = q.lower()
+    
+        # Do not let country-breakdown routing steal regional summary prompts.
+    if any(region_name in q_lower for region_name in REGION_DISPLAY_TO_KEY.keys()):
+        return None
+
+    # Also avoid stealing indicator-specific summary prompts that should go to regional logic.
+    if "summarize" in q_lower and any(word in q_lower for word in ["vulnerability", "readiness"]):
+        return None
 
     if not any(
         phrase in q_lower
@@ -1599,6 +1946,78 @@ def parse_phase1_worsening_query(user_query: str) -> dict | None:
         "top_n": top_n,
     }
 
+def parse_phaseb_regional_summary_query(user_query: str) -> dict | None:
+    q = normalize_quotes(user_query)
+    q_lower = q.lower()
+
+    if "summarize" not in q_lower:
+        return None
+
+    year_match = re.search(r"\b(?:19|20)\d{2}\b", q)
+    if not year_match:
+        return None
+
+    year = int(year_match.group(0))
+
+    indicator = None
+    if "vulnerability" in q_lower:
+        indicator = "vulnerability"
+    elif "readiness" in q_lower:
+        indicator = "readiness"
+    elif "gain" in q_lower or "nd-gain" in q_lower:
+        indicator = "gain"
+
+    if not indicator:
+        return None
+
+    # 1) Known named regions
+    for display_name, region_key in REGION_DISPLAY_TO_KEY.items():
+        if display_name in q_lower:
+            return {
+                "region": region_key,
+                "year": year,
+                "indicator": indicator,
+            }
+
+    # 2) Custom ISO3 region groups
+    iso3_codes = re.findall(r"\b[A-Z]{3}\b", q)
+    if len(iso3_codes) >= 2:
+        return {
+            "region": ",".join(iso3_codes),
+            "year": year,
+            "indicator": indicator,
+        }
+
+    # 3) Fallback: capture a region-like subject even if it is invalid,
+    # so the regional tool can return a proper controlled error.
+    subject_patterns = [
+        r"^summarize\s+(.+?)'s\s+(?:vulnerability|readiness|gain|nd-gain)\s+in\s+\d{4}",
+        r"^summarize\s+(.+?)\s+(?:vulnerability|readiness|gain|nd-gain)\s+in\s+\d{4}",
+    ]
+
+    for pattern in subject_patterns:
+        m = re.search(pattern, q, re.IGNORECASE)
+        if m:
+            subject = clean_text(m.group(1))
+            if not subject:
+                continue
+
+            subject_lower = subject.lower()
+
+            # Route obvious region-like phrases or invalid placeholders to the regional tool.
+            if any(token in subject_lower for token in [
+                "asia", "africa", "america", "europe", "middle east",
+                "east", "west", "central", "sub-saharan", "sub saharan",
+                "atlantis"
+            ]):
+                return {
+                    "region": subject,
+                    "year": year,
+                    "indicator": indicator,
+                }
+
+    return None
+
 
 async def call_remote_tool(session: ClientSession, tool_name: str, arguments: dict) -> tuple[str, dict]:
     print("\n--- TOOL CALL DETECTED ---")
@@ -1785,6 +2204,69 @@ async def run_direct_two_country_comparison(
         "tool_path": tool_path,
         "final_answer": final_answer,
         "latency_sec": round(time.time() - overall_start, 2),
+    }
+
+async def run_direct_multi_country_comparison(
+    session: ClientSession,
+    user_query: str,
+    parsed: dict,
+) -> dict[str, Any]:
+    print("[INFO] Multi-country comparison query detected.")
+    print(f"[INFO] Direct routing with parsed values: {parsed}")
+
+    start_time = time.time()
+
+    iso3_list = []
+    unresolved = []
+
+    for country in parsed["countries"]:
+        iso3, _resolved_country = await resolve_country_to_iso3(session, country)
+        if not iso3:
+            unresolved.append(country)
+        else:
+            iso3_list.append(iso3)
+
+    tool_path = ["lookup_iso3"] * len(parsed["countries"])
+
+    if unresolved:
+        final_answer = f"Could not resolve country name(s): {', '.join(unresolved)}"
+        print("\n── Final Answer ──────────────────────────")
+        print(final_answer)
+        return {
+            "query": user_query,
+            "mode": "direct_multi_country_comparison",
+            "tool_path": tool_path,
+            "final_answer": final_answer,
+            "latency_sec": round(time.time() - start_time, 2),
+        }
+
+    _, compare_meta = await call_remote_tool(
+        session,
+        "compare_countries_indicator",
+        {
+            "iso3_list": iso3_list,
+            "year": parsed["year"],
+            "indicator": parsed["indicator"],
+        },
+    )
+
+    tool_path.append("compare_countries_indicator")
+
+    final_answer = summarize_multi_country_metric_comparison(
+        compare_meta["parsed_json"],
+        parsed["indicator"],
+        parsed["year"],
+    )
+
+    print("\n── Final Answer ──────────────────────────")
+    print(final_answer)
+
+    return {
+        "query": user_query,
+        "mode": "direct_multi_country_comparison",
+        "tool_path": tool_path,
+        "final_answer": final_answer,
+        "latency_sec": round(time.time() - start_time, 2),
     }
 
 
@@ -2020,9 +2502,75 @@ async def run_direct_phase1_worsening(session: ClientSession, user_query: str, p
         "latency_sec": round(time.time() - start_time, 2),
     }
 
+async def run_direct_phaseb_regional_summary(
+    session: ClientSession,
+    user_query: str,
+    parsed: dict,
+) -> dict[str, Any]:
+    print("[INFO] Phase B regional-summary query detected.")
+    print(f"[INFO] Direct routing with parsed values: {parsed}")
+
+    start_time = time.time()
+
+    _, meta = await call_remote_tool(
+        session,
+        "get_regional_summary",
+        {
+            "region": parsed["region"],
+            "year": parsed["year"],
+            "indicator": parsed["indicator"],
+        },
+    )
+
+    parsed_json = meta["parsed_json"]
+    final_answer = None
+
+    if not parsed_json.get("ok"):
+        error = parsed_json.get("error", {})
+        final_answer = clean_text(error.get("message")) or "The regional summary request could not be completed."
+
+    if parsed_json.get("ok"):
+        data = parsed_json.get("data", {})
+        region = data.get("region", parsed["region"])
+        indicator = data.get("indicator", parsed["indicator"])
+        year = data.get("year", parsed["year"])
+        mean = data.get("mean")
+        worst = data.get("worst_country", {})
+        best = data.get("best_country", {})
+        count = data.get("country_count")
+
+        parts = [f"{region} in {year}"]
+        if count is not None:
+            parts.append(f"covers {count} countries")
+        if mean is not None:
+            parts.append(f"with mean {indicator} of {format_number(mean)}")
+
+        sentence = ", ".join(parts) + "."
+
+        worst_text = ""
+        if isinstance(worst, dict) and worst.get("country") and worst.get("value") is not None:
+            worst_text = f" Worst country: {worst['country']} ({format_number(worst['value'])})."
+
+        best_text = ""
+        if isinstance(best, dict) and best.get("country") and best.get("value") is not None:
+            best_text = f" Best country: {best['country']} ({format_number(best['value'])})."
+
+        final_answer = sentence + worst_text + best_text
+
+    print("\n── Final Answer ──────────────────────────")
+    print(final_answer)
+
+    return {
+        "query": user_query,
+        "mode": "direct_phaseb_regional_summary",
+        "tool_path": ["get_regional_summary"],
+        "final_answer": final_answer,
+        "latency_sec": round(time.time() - start_time, 2),
+    }
+
 
 async def run_agentic_loop(session: ClientSession, user_query: str) -> dict[str, Any]:
-    print("[INFO] Loading tools from remote MCP server...")
+    print("[INFO] Connecting to MCP server...")
     tools_result = await session.list_tools()
     remote_tools = tools_result.tools
     openai_tools = [mcp_tool_to_openai(t) for t in remote_tools]
@@ -2067,8 +2615,38 @@ async def run_agentic_loop(session: ClientSession, user_query: str) -> dict[str,
         message = response["choices"][0]["message"]
         finish_reason = response["choices"][0]["finish_reason"]
         messages.append(message)
-
         if finish_reason == "stop" or not message.get("tool_calls"):
+            fallback_tool = extract_fallback_tool_call_from_content(message)
+
+            if fallback_tool:
+                fn_name, fn_args = fallback_tool
+                print("[WARN] Fallback tool-call parser activated from assistant content.")
+
+                if "indicator" in fn_args and isinstance(fn_args["indicator"], str):
+                 fn_args["indicator"] = normalize_indicator_name(fn_args["indicator"])
+
+                if "iso3" in fn_args and isinstance(fn_args["iso3"], str):
+                 fn_args["iso3"] = normalize_iso3_code(fn_args["iso3"])
+
+                if "iso3_list" in fn_args and isinstance(fn_args["iso3_list"], list):
+                 fn_args["iso3_list"] = normalize_iso3_list(fn_args["iso3_list"])    
+
+                used_tools.append(fn_name)
+
+                result_text, meta = await call_remote_tool(session, fn_name, fn_args)
+                tool_history.append(meta)
+
+                safe_result_text = compress_tool_result_for_model(fn_name, result_text)
+
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": f"fallback-{fn_name}",
+                        "content": safe_result_text,
+                    }
+                )
+                continue
+
             model_final_answer = message.get("content")
             final_answer = build_end_user_answer_override(tool_history, model_final_answer)
             print("\n── Final Answer ──────────────────────────")
@@ -2086,10 +2664,13 @@ async def run_agentic_loop(session: ClientSession, user_query: str) -> dict[str,
             fn_args = json.loads(tool_call["function"]["arguments"])
 
             if "indicator" in fn_args and isinstance(fn_args["indicator"], str):
-               fn_args["indicator"] = normalize_indicator_name(fn_args["indicator"])
+              fn_args["indicator"] = normalize_indicator_name(fn_args["indicator"])
 
             if "iso3" in fn_args and isinstance(fn_args["iso3"], str):
-               fn_args["iso3"] = normalize_iso3_code(fn_args["iso3"])
+              fn_args["iso3"] = normalize_iso3_code(fn_args["iso3"])
+
+            if "iso3_list" in fn_args and isinstance(fn_args["iso3_list"], list):
+              fn_args["iso3_list"] = normalize_iso3_list(fn_args["iso3_list"])
                 
 
             if fn_name == "lookup_iso3":
@@ -2119,8 +2700,10 @@ async def run_agentic_loop(session: ClientSession, user_query: str) -> dict[str,
 
             print("[INFO] Sending tool result back to ClimateGPT for final answer...")
 
+            safe_result_text = compress_tool_result_for_model(fn_name, result_text)
+
             messages.append(
-                {"role": "tool", "tool_call_id": tool_call["id"], "content": result_text}
+                {"role": "tool", "tool_call_id": tool_call["id"], "content": safe_result_text}
             )
 
 
@@ -2133,6 +2716,21 @@ async def run_one_query(session: ClientSession, test_case: dict) -> dict[str, An
 
     q = normalize_quotes(user_query)
     q_lower = q.lower()
+
+    year_error = validate_query_years(user_query)
+    if year_error:
+        return {
+            "query": user_query,
+            "mode": "year_validation_block",
+            "tool_path": [],
+            "final_answer": year_error,
+            "latency_sec": 0,
+            "test_id": test_id,
+            "expected_tool": expected_tool,
+            "query_type": query_type,
+            "case_type": case_type,
+            "routing_match": False,
+        }
 
     # Special handling for natural-language ranking phrasing
     if "ranked highest on vulnerability" in q_lower:
@@ -2158,7 +2756,6 @@ async def run_one_query(session: ClientSession, test_case: dict) -> dict[str, An
             "top_n": 10,
         }
         result = await run_direct_phase1_worsening(session, user_query, parsed)
-
     else:
         parsed_trend = parse_single_country_trend_query(user_query)
         if parsed_trend:
@@ -2168,31 +2765,39 @@ async def run_one_query(session: ClientSession, test_case: dict) -> dict[str, An
             if parsed_compare:
                 result = await run_direct_two_country_comparison(session, user_query, parsed_compare)
             else:
-                parsed_phase1_top = parse_phase1_top_countries_query(user_query)
-                if parsed_phase1_top:
-                    result = await run_direct_phase1_top_countries(session, user_query, parsed_phase1_top)
+                parsed_multi_compare = parse_multi_country_comparison_query(user_query)
+                if parsed_multi_compare:
+                    result = await run_direct_multi_country_comparison(session, user_query, parsed_multi_compare)
                 else:
-                    parsed_phase1_breakdown = parse_phase1_country_breakdown_query(user_query)
-                    if parsed_phase1_breakdown:
-                        result = await run_direct_phase1_country_breakdown(session, user_query, parsed_phase1_breakdown)
+                    parsed_phase1_top = parse_phase1_top_countries_query(user_query)
+                    if parsed_phase1_top:
+                        result = await run_direct_phase1_top_countries(session, user_query, parsed_phase1_top)
                     else:
-                        parsed_phase1_most_vuln = parse_phase1_most_vulnerable_query(user_query)
-                        if parsed_phase1_most_vuln:
-                            result = await run_direct_phase1_most_vulnerable(session, user_query, parsed_phase1_most_vuln)
+                        parsed_phaseb_region = parse_phaseb_regional_summary_query(user_query)
+                        if parsed_phaseb_region:
+                            result = await run_direct_phaseb_regional_summary(session, user_query, parsed_phaseb_region)
                         else:
-                            parsed_phase1_high_risk = parse_phase1_high_risk_query(user_query)
-                            if parsed_phase1_high_risk:
-                                result = await run_direct_phase1_high_risk(session, user_query, parsed_phase1_high_risk)
+                            parsed_phase1_breakdown = parse_phase1_country_breakdown_query(user_query)
+                            if parsed_phase1_breakdown:
+                                result = await run_direct_phase1_country_breakdown(session, user_query, parsed_phase1_breakdown)
                             else:
-                                parsed_phase1_improvers = parse_phase1_improvers_query(user_query)
-                                if parsed_phase1_improvers:
-                                    result = await run_direct_phase1_improvers(session, user_query, parsed_phase1_improvers)
+                                parsed_phase1_most_vuln = parse_phase1_most_vulnerable_query(user_query)
+                                if parsed_phase1_most_vuln:
+                                    result = await run_direct_phase1_most_vulnerable(session, user_query, parsed_phase1_most_vuln)
                                 else:
-                                    parsed_phase1_worsening = parse_phase1_worsening_query(user_query)
-                                    if parsed_phase1_worsening:
-                                        result = await run_direct_phase1_worsening(session, user_query, parsed_phase1_worsening)
+                                    parsed_phase1_high_risk = parse_phase1_high_risk_query(user_query)
+                                    if parsed_phase1_high_risk:
+                                        result = await run_direct_phase1_high_risk(session, user_query, parsed_phase1_high_risk)
                                     else:
-                                        result = await run_agentic_loop(session, user_query)
+                                        parsed_phase1_improvers = parse_phase1_improvers_query(user_query)
+                                        if parsed_phase1_improvers:
+                                            result = await run_direct_phase1_improvers(session, user_query, parsed_phase1_improvers)
+                                        else:
+                                            parsed_phase1_worsening = parse_phase1_worsening_query(user_query)
+                                            if parsed_phase1_worsening:
+                                                result = await run_direct_phase1_worsening(session, user_query, parsed_phase1_worsening)
+                                            else:
+                                                result = await run_agentic_loop(session, user_query)
 
     result["test_id"] = test_id
     result["expected_tool"] = expected_tool
@@ -2205,7 +2810,7 @@ async def run_one_query(session: ClientSession, test_case: dict) -> dict[str, An
     return result
 
 async def run_query(user_query: str) -> dict[str, Any]:
-    print("[INFO] Connecting to remote MCP server...")
+    print("[INFO] Connecting to MCP server...")
     async with sse_client(MCP_SERVER_URL) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
@@ -2225,7 +2830,7 @@ async def run_chat_turn(
     user_query: str,
     conversation_history: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    print("[INFO] Loading tools from remote MCP server...")
+    print("[INFO] Loading tools from MCP server...")
     tools_result = await session.list_tools()
     remote_tools = tools_result.tools
     openai_tools = [mcp_tool_to_openai(t) for t in remote_tools]
@@ -2250,6 +2855,37 @@ async def run_chat_turn(
         conversation_history.append(message)
 
         if finish_reason == "stop" or not message.get("tool_calls"):
+            fallback_tool = extract_fallback_tool_call_from_content(message)
+
+            if fallback_tool:
+                fn_name, fn_args = fallback_tool
+                print("[WARN] Fallback tool-call parser activated from assistant content.")
+
+                if "indicator" in fn_args and isinstance(fn_args["indicator"], str):
+                 fn_args["indicator"] = normalize_indicator_name(fn_args["indicator"])
+
+                if "iso3" in fn_args and isinstance(fn_args["iso3"], str):
+                 fn_args["iso3"] = normalize_iso3_code(fn_args["iso3"])
+
+                if "iso3_list" in fn_args and isinstance(fn_args["iso3_list"], list):
+                 fn_args["iso3_list"] = normalize_iso3_list(fn_args["iso3_list"])
+
+                used_tools.append(fn_name)
+
+                result_text, meta = await call_remote_tool(session, fn_name, fn_args)
+                tool_history.append(meta)
+
+                safe_result_text = compress_tool_result_for_model(fn_name, result_text)
+
+                conversation_history.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": f"fallback-{fn_name}",
+                        "content": safe_result_text,
+                    }
+                )
+                continue
+
             model_final_answer = message.get("content")
             final_answer = build_end_user_answer_override(tool_history, model_final_answer)
 
@@ -2271,9 +2907,13 @@ async def run_chat_turn(
             fn_args = json.loads(tool_call["function"]["arguments"])
 
             if "indicator" in fn_args and isinstance(fn_args["indicator"], str):
-                fn_args["indicator"] = normalize_indicator_name(fn_args["indicator"])
+              fn_args["indicator"] = normalize_indicator_name(fn_args["indicator"])
+ 
             if "iso3" in fn_args and isinstance(fn_args["iso3"], str):
-                fn_args["iso3"] = normalize_iso3_code(fn_args["iso3"])    
+              fn_args["iso3"] = normalize_iso3_code(fn_args["iso3"])
+
+            if "iso3_list" in fn_args and isinstance(fn_args["iso3_list"], list):
+               fn_args["iso3_list"] = normalize_iso3_list(fn_args["iso3_list"])    
 
             if fn_name == "lookup_iso3":
                 recent_lookup_country = clean_text(fn_args.get("country"))
@@ -2302,13 +2942,15 @@ async def run_chat_turn(
 
             print("[INFO] Sending tool result back to ClimateGPT for final answer...")
 
+            safe_result_text = compress_tool_result_for_model(fn_name, result_text)
+
             conversation_history.append(
-                {"role": "tool", "tool_call_id": tool_call["id"], "content": result_text}
+                {"role": "tool", "tool_call_id": tool_call["id"], "content": safe_result_text}
             )
 
 
 async def run_interactive_chat() -> None:
-    print("[INFO] Connecting to remote MCP server...")
+    print("[INFO] Connecting to MCP server...")
     async with sse_client(MCP_SERVER_URL) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
@@ -2349,7 +2991,7 @@ async def run_interactive_chat() -> None:
                 print(result["final_answer"])
 
 async def run_batch_tests(test_cases: list[dict]) -> list[dict[str, Any]]:
-    print("[INFO] Connecting to remote MCP server for batch tests...")
+    print("[INFO] Connecting to MCP server for batch tests...")
     results: list[dict[str, Any]] = []
 
     async with sse_client(MCP_SERVER_URL) as (read, write):

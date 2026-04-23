@@ -1,142 +1,111 @@
 [
-  {
-    "test_id": "F_001",
-    "query": "What is India’s vulnerability score in 2023?",
-    "expected_tool": "get_indicator_value",
-    "query_type": "retrieval",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_002",
-    "query": "What is Pakistan’s readiness score in 2023?",
-    "expected_tool": "get_indicator_value",
-    "query_type": "retrieval",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_003",
-    "query": "What is India’s global rank in vulnerability in 2023?",
-    "expected_tool": "get_indicator_rank",
-    "query_type": "rank",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_004",
-    "query": "How has India’s vulnerability changed from 2010 to 2023?",
-    "expected_tool": "get_indicator_timeseries",
-    "query_type": "trend",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_005",
-    "query": "How has Pakistan’s readiness changed from 2010 to 2023?",
-    "expected_tool": "get_indicator_timeseries",
-    "query_type": "trend",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_006",
-    "query": "Compare India and Bangladesh on vulnerability in 2023.",
-    "expected_tool": "compare_countries_indicator",
-    "query_type": "comparison",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_007",
-    "query": "Why is Bangladesh more vulnerable than India in 2023?",
-    "expected_tool": "compare_country_explanations",
-    "query_type": "comparison_explanation",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_008",
-    "query": "Show the top 10 countries by readiness in 2023.",
-    "expected_tool": "top_countries_by_indicator",
-    "query_type": "ranking",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_009",
-    "query": "Show me the 10 countries with the weakest readiness in 2023.",
-    "expected_tool": "top_countries_by_indicator",
-    "query_type": "ranking",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_010",
-    "query": "Give me Pakistan’s overall ND-GAIN snapshot for 2023.",
-    "expected_tool": "get_country_breakdown",
-    "query_type": "breakdown",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_011",
-    "query": "Which countries were the most vulnerable in 2023?",
-    "expected_tool": "get_most_vulnerable_countries",
-    "query_type": "analytics",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_012",
-    "query": "Which countries in 2023 were both highly climate-vulnerable and not very ready?",
-    "expected_tool": "get_high_risk_countries",
-    "query_type": "analytics",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_013",
-    "query": "Which countries improved the most on readiness from 2010 to 2023?",
-    "expected_tool": "get_top_improvers_by_indicator",
-    "query_type": "change_ranking",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_014",
-    "query": "Which countries worsened the most on readiness from 2010 to 2023?",
-    "expected_tool": "get_worsening_countries_by_indicator",
-    "query_type": "change_ranking",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_015",
-    "query": "What are the main drivers of India’s climate vulnerability in 2023?",
-    "expected_tool": "get_vulnerability_drivers",
-    "query_type": "intelligence",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_016",
-    "query": "Which sectors are driving climate risk in India in 2023?",
-    "expected_tool": "get_vulnerability_drivers",
-    "query_type": "intelligence",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_017",
-    "query": "Do a deep dive on India’s health vulnerability in 2023.",
-    "expected_tool": "get_sector_deep_dive",
-    "query_type": "intelligence",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_018",
-    "query": "Explain India’s climate risk in 2023.",
-    "expected_tool": "explain_country_risk",
-    "query_type": "intelligence",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_019",
-    "query": "What is limiting Pakistan’s readiness in 2023?",
-    "expected_tool": "get_readiness_drivers",
-    "query_type": "intelligence",
-    "case_type": "final_mixed_validation"
-  },
-  {
-    "test_id": "F_020",
-    "query": "Why is Pakistan not very ready for climate impacts in 2023?",
-    "expected_tool": "get_readiness_drivers",
-    "query_type": "intelligence",
-    "case_type": "final_mixed_validation"
-  }
+  { "test_id": "C-LS-B-001", "query": "Which country is more vulnerable in 2023, India or Bangladesh?", "expected_tool": "compare_countries_indicator", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-002", "query": "Which countries are closest to Pakistan in 2023?", "expected_tool": "find_peer_countries", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-003", "query": "Give me a compact 2023 profile for Kenya.", "expected_tool": "batch_country_profiles", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-004", "query": "Summarize East Africa's vulnerability in 2023.", "expected_tool": "get_regional_summary", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-005", "query": "What was Nepal's readiness score in 2023?", "expected_tool": "get_indicator_value", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-006", "query": "How did Bangladesh's vulnerability change from 2018 to 2023?", "expected_tool": "get_indicator_timeseries", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-007", "query": "Show the 5 countries with the strongest readiness in 2023.", "expected_tool": "top_countries_by_indicator", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-008", "query": "Give me Pakistan's 2023 country breakdown.", "expected_tool": "get_country_breakdown", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-009", "query": "Which countries were the weakest on vulnerability in 2023?", "expected_tool": "top_countries_by_indicator", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-010", "query": "Which countries improved most on vulnerability between 2010 and 2023?", "expected_tool": "get_top_improvers_by_indicator", "query_type": "large_scale_batch_b", "case_type": "standard" },
+
+  { "test_id": "C-LS-B-011", "query": "Which countries deteriorated most on vulnerability between 2010 and 2023?", "expected_tool": "get_worsening_countries_by_indicator", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-012", "query": "Show India's overall driver profile for 2023.", "expected_tool": "get_country_driver_profile", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-013", "query": "Drill into Bangladesh's water sector in 2023.", "expected_tool": "get_sector_deep_dive", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-014", "query": "Explain Bangladesh's climate risk in 2023.", "expected_tool": "explain_country_risk", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-015", "query": "What is pushing Kenya's vulnerability higher in 2023?", "expected_tool": "get_vulnerability_drivers", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-016", "query": "What is holding Ethiopia back on readiness in 2023?", "expected_tool": "get_readiness_drivers", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-017", "query": "Run a dry check for the latest ND-GAIN zip without refreshing local data.", "expected_tool": "ingest_ndgain_data", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-018", "query": "Where did India rank on readiness in 2023?", "expected_tool": "get_indicator_rank", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-019", "query": "Compare Kenya and Ethiopia in 2023 and explain the difference in vulnerability.", "expected_tool": "compare_country_explanations", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-020", "query": "List the vulnerability indicators available for health.", "expected_tool": "list_indicators", "query_type": "large_scale_batch_b", "case_type": "standard" },
+
+  { "test_id": "C-LS-B-021", "query": "Summarize Latin America's readiness in 2023.", "expected_tool": "get_regional_summary", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-022", "query": "Which countries look most like Kenya in 2023?", "expected_tool": "find_peer_countries", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-023", "query": "Show compact 2023 profiles for Nepal, Bhutan, and Maldives.", "expected_tool": "batch_country_profiles", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-024", "query": "What is the current ND-GAIN data status?", "expected_tool": "get_data_status", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-025", "query": "What is the ISO3 code for Ethiopia?", "expected_tool": "lookup_iso3", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-026", "query": "What was Sri Lanka's vulnerability score in 2023?", "expected_tool": "get_indicator_value", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-027", "query": "Show Nepal's readiness trend from 2010 to 2023.", "expected_tool": "get_indicator_timeseries", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-028", "query": "Compare Nepal and Bhutan on readiness in 2023.", "expected_tool": "compare_countries_indicator", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-029", "query": "Show the 10 countries with the highest vulnerability in 2023.", "expected_tool": "top_countries_by_indicator", "query_type": "large_scale_batch_b", "case_type": "standard" },
+  { "test_id": "C-LS-B-030", "query": "Give me Sri Lanka's 2023 ND-GAIN breakdown.", "expected_tool": "get_country_breakdown", "query_type": "large_scale_batch_b", "case_type": "standard" },
+
+  { "test_id": "C-LS-B-031", "query": "Show India and Bangladesh side by side on vulnerability in 2023, then tell me which one is worse.", "expected_tool": "compare_countries_indicator", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-032", "query": "Between India, Bangladesh, and Pakistan, who had the weakest readiness in 2023?", "expected_tool": "compare_countries_indicator", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-033", "query": "Among Kenya, Ethiopia, and Uganda, which one was most vulnerable in 2023?", "expected_tool": "compare_countries_indicator", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-034", "query": "Compare India, Bangladesh, Pakistan, and Sri Lanka on readiness in 2023 and identify the weakest one.", "expected_tool": "compare_countries_indicator", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-035", "query": "Show the climate peers closest to India in 2023 and tell me what lower distance means.", "expected_tool": "find_peer_countries", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-036", "query": "Give me South Asia's vulnerability picture for 2023 and point out the weakest country.", "expected_tool": "get_regional_summary", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-037", "query": "Give me West Africa's readiness picture for 2023 and point out the strongest country.", "expected_tool": "get_regional_summary", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-038", "query": "Show compact 2023 profiles for India, Bangladesh, Pakistan, and Nepal, then summarize the pattern.", "expected_tool": "batch_country_profiles", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-039", "query": "Tell me India's 2023 climate-risk story, but focus more on vulnerability than readiness.", "expected_tool": "explain_country_risk", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-040", "query": "Tell me Bangladesh's 2023 climate-risk story, but focus more on readiness than vulnerability.", "expected_tool": "explain_country_risk", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+
+  { "test_id": "C-LS-B-041", "query": "What matters most in India's vulnerability profile in 2023?", "expected_tool": "get_vulnerability_drivers", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-042", "query": "What seems to be the weakest part of Kenya's readiness in 2023?", "expected_tool": "get_readiness_drivers", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-043", "query": "Take a closer look at India's food sector in 2023 and summarize the main pressure points.", "expected_tool": "get_sector_deep_dive", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-044", "query": "Take a closer look at Kenya's health sector in 2023 and summarize the main pressure points.", "expected_tool": "get_sector_deep_dive", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-045", "query": "How should I read India's vulnerability trend from 2020 to 2023?", "expected_tool": "get_indicator_timeseries", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-046", "query": "How should I read Pakistan's readiness trend from 2015 to 2023?", "expected_tool": "get_indicator_timeseries", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-047", "query": "Which country looked worse in 2023 on vulnerability, India or Bangladesh, and what does that imply?", "expected_tool": "compare_country_explanations", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-048", "query": "Which country looked worse in 2023 on vulnerability, Kenya or Ethiopia, and what does that imply?", "expected_tool": "compare_country_explanations", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-049", "query": "Show the countries with the strongest readiness in 2023 and tell me what higher readiness means.", "expected_tool": "top_countries_by_indicator", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-050", "query": "Show the countries with the highest vulnerability in 2023 and tell me what higher vulnerability means.", "expected_tool": "top_countries_by_indicator", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+
+  { "test_id": "C-LS-B-051", "query": "Give me India's 2023 country breakdown and explain how vulnerability and readiness relate to the gain score.", "expected_tool": "get_country_breakdown", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-052", "query": "Give me Kenya's 2023 country breakdown and explain how vulnerability and readiness relate to the gain score.", "expected_tool": "get_country_breakdown", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-053", "query": "Show the countries most at risk in 2023 and explain why they qualify as high risk.", "expected_tool": "get_high_risk_countries", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-054", "query": "Show the countries that improved most on readiness and explain what improvement means here.", "expected_tool": "get_top_improvers_by_indicator", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-055", "query": "Show the countries that worsened most on readiness and explain what worsening means here.", "expected_tool": "get_worsening_countries_by_indicator", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-056", "query": "List the indicators I can use for the water sector so I know what is queryable.", "expected_tool": "list_indicators", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-057", "query": "List the readiness indicators for social factors.", "expected_tool": "list_indicators", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-058", "query": "What does the server currently know about ND-GAIN freshness and latest recorded file state?", "expected_tool": "get_data_status", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-059", "query": "Check whether a newer ND-GAIN zip exists and tell me what would happen if we refreshed it.", "expected_tool": "ingest_ndgain_data", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-060", "query": "What does India's vulnerability rank in 2023 imply about its relative climate risk?", "expected_tool": "get_indicator_rank", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+
+  { "test_id": "C-LS-B-061", "query": "Compare India, Bangladesh, Pakistan, and Nepal on vulnerability in 2023.", "expected_tool": "compare_countries_indicator", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-062", "query": "Compare Kenya, Ethiopia, Uganda, and Tanzania on readiness in 2023.", "expected_tool": "compare_countries_indicator", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-063", "query": "Compare South Asia and Central Asia on vulnerability in 2023.", "expected_tool": "get_regional_summary", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-064", "query": "Show compact 2023 profiles for India, Bangladesh, Pakistan, Sri Lanka, Nepal, and Bhutan.", "expected_tool": "batch_country_profiles", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-065", "query": "Which countries look closest to Bangladesh in 2023, and what should I infer from that?", "expected_tool": "find_peer_countries", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-066", "query": "Explain India's climate risk in 2023 using both the vulnerability and readiness side.", "expected_tool": "explain_country_risk", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-067", "query": "Explain Kenya's climate risk in 2023 using both the vulnerability and readiness side.", "expected_tool": "explain_country_risk", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-068", "query": "Give me India's 2023 driver profile and identify the weakest sectors.", "expected_tool": "get_country_driver_profile", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-069", "query": "Give me Pakistan's 2023 driver profile and identify the weakest sectors.", "expected_tool": "get_country_driver_profile", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+  { "test_id": "C-LS-B-070", "query": "Summarize readiness in 2023 for these countries: IND, BGD, PAK, LKA.", "expected_tool": "get_regional_summary", "query_type": "large_scale_batch_b", "case_type": "mixed" },
+
+  { "test_id": "C-LS-B-071", "query": "What is the ISO3 code for Wakanda?", "expected_tool": "lookup_iso3", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-072", "query": "What was India's readiness score in 2050?", "expected_tool": "get_indicator_value", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-073", "query": "Show Bangladesh's readiness trend from 2030 to 2040.", "expected_tool": "get_indicator_timeseries", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-074", "query": "Compare India, Bangladesh, and Wakanda on vulnerability in 2023.", "expected_tool": "compare_countries_indicator", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-075", "query": "Show the top -5 countries by vulnerability in 2023.", "expected_tool": "top_countries_by_indicator", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-076", "query": "Give me Wakanda's 2023 country breakdown.", "expected_tool": "get_country_breakdown", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-077", "query": "Take a deeper look at India's desert sector in 2023.", "expected_tool": "get_sector_deep_dive", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-078", "query": "Explain Wakanda's climate risk in 2023.", "expected_tool": "explain_country_risk", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-079", "query": "What is driving Wakanda's vulnerability in 2023?", "expected_tool": "get_vulnerability_drivers", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-080", "query": "What is limiting Wakanda's readiness in 2023?", "expected_tool": "get_readiness_drivers", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+
+  { "test_id": "C-LS-B-081", "query": "Force refresh the ND-GAIN data but only do a dry run.", "expected_tool": "ingest_ndgain_data", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-082", "query": "What rank did India have on vulnerability in 1800?", "expected_tool": "get_indicator_rank", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-083", "query": "Compare India and Bangladesh in 2050 and explain the vulnerability difference.", "expected_tool": "compare_country_explanations", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-084", "query": "List the valid adaptation indicators in the dataset.", "expected_tool": "list_indicators", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-085", "query": "Summarize Atlantis's readiness in 2023.", "expected_tool": "get_regional_summary", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-086", "query": "Which countries are closest to Atlantis in 2023?", "expected_tool": "find_peer_countries", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-087", "query": "Show compact 2023 profiles for these 30 countries: India, Bangladesh, Pakistan, Sri Lanka, Nepal, Bhutan, Maldives, Afghanistan, Chad, Niger, Sudan, Kenya, Somalia, Ethiopia, Rwanda, Uganda, Tanzania, Ghana, Nigeria, Senegal, Brazil, Mexico, Peru, Argentina, Colombia, Canada, Norway, Finland, Switzerland, Australia.", "expected_tool": "batch_country_profiles", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-088", "query": "What is the current ND-GAIN data status for the year 2100?", "expected_tool": "get_data_status", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-089", "query": "Show the top 500 countries by readiness in 2023.", "expected_tool": "top_countries_by_indicator", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-090", "query": "Compare Kenya, Ethiopia, Uganda, Tanzania, and Atlantis on vulnerability in 2023.", "expected_tool": "compare_countries_indicator", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+
+  { "test_id": "C-LS-B-091", "query": "Take a deeper look at Wakanda's health sector in 2023.", "expected_tool": "get_sector_deep_dive", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-092", "query": "Give me Atlantis's 2023 driver profile.", "expected_tool": "get_country_driver_profile", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-093", "query": "Which countries improved the most on readiness from 2030 to 2040?", "expected_tool": "get_top_improvers_by_indicator", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-094", "query": "Which countries got worse on readiness from 2030 to 2040?", "expected_tool": "get_worsening_countries_by_indicator", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-095", "query": "Which countries combined high vulnerability with low readiness in 2050?", "expected_tool": "get_high_risk_countries", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-096", "query": "Which countries were most vulnerable in 2050?", "expected_tool": "get_most_vulnerable_countries", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-097", "query": "What was Atlantis's vulnerability rank in 2023?", "expected_tool": "get_indicator_rank", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-098", "query": "What is the ISO3 code for Middle Earth?", "expected_tool": "lookup_iso3", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-099", "query": "List the valid desert-sector readiness indicators.", "expected_tool": "list_indicators", "query_type": "large_scale_batch_b", "case_type": "invalid" },
+  { "test_id": "C-LS-B-100", "query": "Compare India, Bangladesh, Pakistan, Sri Lanka, Nepal, Bhutan, and Maldives on vulnerability in 2023.", "expected_tool": "compare_countries_indicator", "query_type": "large_scale_batch_b", "case_type": "invalid" }
 ]

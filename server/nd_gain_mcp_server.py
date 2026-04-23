@@ -1,3 +1,14 @@
+# ============================================================
+# ND-GAIN MCP SERVER 
+# Team C | Sprint 5
+# Baseline version 
+# Freeze date: 2026-04-16
+# Version: Sprint5_Frozen_23Tools_v2
+# Total tools: 23
+# ============================================================
+
+
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,6 +24,7 @@ import shutil
 import sqlite3
 import subprocess
 import threading
+import sys
 import zipfile
 
 
@@ -291,6 +303,24 @@ def iso3_to_country(iso3: str) -> str | None:
 
     return str(hit["country"].iloc[0])
 
+def validate_iso3_exists(iso3: str) -> dict | None:
+    """
+    Confirm that an ISO3 code exists in the ND-GAIN country table.
+    Return a standard CountryNotFound error if invalid.
+    """
+    iso3 = iso3.strip().upper()
+
+    if iso3_to_country(iso3) is None:
+        return {
+            "ok": False,
+            "error": {
+                "type": "CountryNotFound",
+                "message": f"No country found for ISO3 code: {iso3}",
+            },
+        }
+
+    return None
+
 
 def run_sql(query: str, params: tuple = ()) -> list[dict]:
     cur = get_conn().execute(query, params)
@@ -501,7 +531,7 @@ def _run_local_pipeline() -> tuple[int, int]:
         raise FileNotFoundError(f"Missing export script: {EXPORT_SCRIPT}")
 
     build_result = subprocess.run(
-        ["python", str(BUILD_SCRIPT)],
+        [sys.executable, str(BUILD_SCRIPT)],
         cwd=str(BASE_DIR),
         capture_output=True,
         text=True,
@@ -513,7 +543,7 @@ def _run_local_pipeline() -> tuple[int, int]:
         )
 
     export_result = subprocess.run(
-        ["python", str(EXPORT_SCRIPT)],
+        [sys.executable, str(EXPORT_SCRIPT)],
         cwd=str(BASE_DIR),
         capture_output=True,
         text=True,
@@ -579,6 +609,10 @@ def get_indicator_value(iso3: str, year: int, indicator: str) -> dict:
     """
     iso3 = iso3.strip().upper()
     indicator = indicator.strip().lower()
+
+    iso3_error = validate_iso3_exists(iso3)
+    if iso3_error:
+     return iso3_error
 
     year_error = validate_year(year)
     if year_error:
@@ -653,6 +687,10 @@ def get_indicator_timeseries(
     """
     iso3 = iso3.strip().upper()
     indicator = indicator.strip().lower()
+
+    iso3_error = validate_iso3_exists(iso3)
+    if iso3_error:
+     return iso3_error
 
     if start_year > end_year:
         return {
@@ -770,6 +808,15 @@ def compare_countries_indicator(iso3_list: list[str], year: int, indicator: str)
                 "message": "iso3_list must contain at least one ISO3 code",
             },
         }
+    invalid_iso3 = [iso for iso in cleaned_iso3 if iso3_to_country(iso) is None]
+    if invalid_iso3:
+        return {
+        "ok": False,
+        "error": {
+            "type": "CountryNotFound",
+            "message": f"Invalid ISO3 code(s): {', '.join(invalid_iso3)}",
+        },
+    }
 
     placeholders = ",".join(["?"] * len(cleaned_iso3))
     rows = run_sql(
@@ -922,6 +969,10 @@ def get_country_breakdown(iso3: str, year: int, category: str = "index") -> dict
     optionally filtered by category.
     """
     iso3 = iso3.strip().upper()
+
+    iso3_error = validate_iso3_exists(iso3)
+    if iso3_error:
+     return iso3_error
 
     year_error = validate_year(year)
     if year_error:
@@ -1265,6 +1316,10 @@ def get_country_driver_profile(iso3: str, year: int) -> dict:
     """
     iso3 = iso3.strip().upper()
 
+    iso3_error = validate_iso3_exists(iso3)
+    if iso3_error:
+     return iso3_error
+
     year_error = validate_year(year)
     if year_error:
         return year_error
@@ -1343,6 +1398,10 @@ def get_sector_deep_dive(iso3: str, year: int, sector: str) -> dict:
     """
     iso3 = iso3.strip().upper()
     sector = normalize_sector_name(sector)
+
+    iso3_error = validate_iso3_exists(iso3)
+    if iso3_error:
+     return iso3_error
 
     year_error = validate_year(year)
     if year_error:
@@ -1455,6 +1514,10 @@ def explain_country_risk(iso3: str, year: int, mode: str = "auto") -> dict:
     """
     iso3 = iso3.strip().upper()
     mode = mode.strip().lower()
+
+    iso3_error = validate_iso3_exists(iso3)
+    if iso3_error:
+     return iso3_error
 
     if mode not in ("vulnerability", "readiness", "auto"):
         return {
@@ -1641,6 +1704,10 @@ def get_vulnerability_drivers(iso3: str, year: int) -> dict:
     """
     iso3 = iso3.strip().upper()
 
+    iso3_error = validate_iso3_exists(iso3)
+    if iso3_error:
+     return iso3_error
+
     year_error = validate_year(year)
     if year_error:
         return year_error
@@ -1725,6 +1792,10 @@ def get_readiness_drivers(iso3: str, year: int) -> dict:
     so lower raw values indicate worse performance (higher badness).
     """
     iso3 = iso3.strip().upper()
+
+    iso3_error = validate_iso3_exists(iso3)
+    if iso3_error:
+     return iso3_error
 
     year_error = validate_year(year)
     if year_error:
@@ -1915,6 +1986,10 @@ def get_indicator_rank(iso3: str, year: int, indicator: str) -> dict:
     iso3 = iso3.strip().upper()
     indicator = indicator.strip().lower()
 
+    iso3_error = validate_iso3_exists(iso3)
+    if iso3_error:
+     return iso3_error
+
     year_error = validate_year(year)
     if year_error:
         return year_error
@@ -2063,6 +2138,13 @@ def compare_country_explanations(
     iso3_a = iso3_a.strip().upper()
     iso3_b = iso3_b.strip().upper()
     mode = mode.strip().lower()
+    iso3_a_error = validate_iso3_exists(iso3_a)
+    if iso3_a_error:
+     return iso3_a_error
+
+    iso3_b_error = validate_iso3_exists(iso3_b)
+    if iso3_b_error:
+     return iso3_b_error
 
     if mode not in ("vulnerability", "readiness", "auto"):
         return {
@@ -2280,6 +2362,75 @@ def list_indicators(dimension: str | None = None, sector: str | None = None) -> 
     - dimension: optional filter e.g. 'vulnerability' or 'readiness'
     - sector: optional filter e.g. 'food', 'health', 'governance'
     """
+    allowed_dimensions = {"vulnerability", "readiness"}
+    allowed_sectors = {
+        "food",
+        "water",
+        "health",
+        "ecosystems",
+        "human_habitat",
+        "infrastructure",
+        "economic",
+        "governance",
+        "social",
+    }
+
+    sector_aliases = {
+        "habitat": "human_habitat",
+        "human habitat": "human_habitat",
+        "human-habitat": "human_habitat",
+        "human_habitat": "human_habitat",
+        "ecosystem": "ecosystems",
+    }
+
+    if dimension is not None:
+        dimension = dimension.strip().lower()
+
+        # optional typo normalization
+        if dimension == "adaption":
+            dimension = "adaptation"
+
+        if dimension == "adaptation":
+            return {
+                "ok": False,
+                "error": {
+                    "type": "UnsupportedDimension",
+                    "message": (
+                        "Unsupported dimension: adaptation. "
+                        "Valid dimensions are: vulnerability, readiness."
+                    ),
+                },
+            }
+
+        if dimension not in allowed_dimensions:
+            return {
+                "ok": False,
+                "error": {
+                    "type": "UnsupportedDimension",
+                    "message": (
+                        f"Unsupported dimension: {dimension}. "
+                        "Valid dimensions are: vulnerability, readiness."
+                    ),
+                },
+            }
+
+    if sector is not None:
+        sector = sector.strip().lower().replace("-", "_")
+        sector = sector_aliases.get(sector, sector)
+
+        if sector not in allowed_sectors:
+            return {
+                "ok": False,
+                "error": {
+                    "type": "UnsupportedSector",
+                    "message": (
+                        f"Unsupported sector: {sector}. "
+                        "Valid sectors are: food, water, health, ecosystems, "
+                        "human_habitat, infrastructure, economic, governance, social."
+                    ),
+                },
+            }
+
     params: list = []
 
     query = f"""
@@ -2290,11 +2441,11 @@ def list_indicators(dimension: str | None = None, sector: str | None = None) -> 
 
     if dimension:
         query += " AND dimension = ?"
-        params.append(dimension.strip().lower())
+        params.append(dimension)
 
     if sector:
         query += " AND sector = ?"
-        params.append(sector.strip().lower())
+        params.append(sector)
 
     query += " ORDER BY dimension, sector, indicator"
 
@@ -2370,6 +2521,15 @@ def get_regional_summary(region: str, year: int, indicator: str = "vulnerability
         region_name = region_key.replace("_", " ").title()
     elif "," in region:
         iso3_list = [c.strip().upper() for c in region.split(",") if c.strip()]
+        invalid_iso3 = [iso for iso in iso3_list if iso3_to_country(iso) is None]
+        if invalid_iso3:
+            return {
+                "ok": False,
+                "error": {
+                    "type": "CountryNotFound",
+                    "message": f"Invalid ISO3 code(s): {', '.join(invalid_iso3)}",
+                },
+            }
         region_name = "Custom region"
     else:
         return {
@@ -2621,6 +2781,17 @@ def batch_country_profiles(iso3_list: list[str], year: int) -> dict:
         return year_error
 
     iso3_list = [c.strip().upper() for c in iso3_list]
+
+    invalid_iso3 = [iso for iso in iso3_list if iso3_to_country(iso) is None]
+    if invalid_iso3:
+      return {
+        "ok": False,
+        "error": {
+            "type": "CountryNotFound",
+            "message": f"Invalid ISO3 code(s): {', '.join(invalid_iso3)}",
+        },
+    }
+
     placeholders = ",".join("?" * len(iso3_list))
 
     index_rows = run_sql(
@@ -2791,7 +2962,7 @@ if __name__ == "__main__":
             log.info("SQLite missing — running export_parquet_to_sqlite.py ...")
             try:
                 proc = subprocess.run(
-                    ["python", str(EXPORT_SCRIPT)],
+                    [sys.executable, str(EXPORT_SCRIPT)],
                     capture_output=True,
                     text=True,
                     cwd=str(BASE_DIR),
